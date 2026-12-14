@@ -4,12 +4,13 @@ import matplotlib.pyplot as plt
 import scipy.io as sio
 
 #def répertoire de travail et import des fonctions 
-os.chdir('C:\\Users\\bourd\\Documents\\Alexis\\Mines\\2A\\Spike sorting\\python')
+os.chdir('C:\\Users\\bourd\\Documents\\Alexis\\Mines\\2A\\Spike sorting\\GitHub\\projet-sante-classification-de-potentiel-daction\\python')
 import filtre_passe_bande as flt
 import seuillage as seuil
 import ACP as acp
 import clustering as clst 
 import erreur as err
+import wavelet_decomp as wave
 #%%
 
 # Chargement du premier exemple
@@ -124,6 +125,56 @@ print(f"l'erreur de détection (sans prise en compte des faux positifs) est : {r
 
 clust, Tclust=err.regroupement_cluster(spike_detected, idx[0], peak_index, label[0], Kmoy_final)
 
-err_clust, correspondance=err.erreur_cluster(Tclust, clust)
+affectationsJ, erreurJ, err_moyJ, ressJ = err.erreur_cluster_Jaccard(Tclust, clust)
 
-print(f"l'erreur de classification vaut, pour chaque classe : {err_clust} (exprimée en pourcentage)")
+affectations, erreur, err_moy, ress = err.erreur_cluster(Tclust, clust)
+
+
+print(ressJ)
+for (i, j), e in zip(affectationsJ, erreurJ):
+    print(f"Tclust[{i}] <-> clust[{j}] : erreur {e} %")
+print("Erreur moyenne avec critère de Jaccard:", err_moyJ)
+
+
+print(ress)
+for (i, j), e in zip(affectations, erreur):
+    print(f"Tclust[{i}] <-> clust[{j}] : erreur {e} %")
+print("Erreur moyenne de classification:", err_moy)
+
+#%% décomposition en ondelettes 
+
+decomp=wave.wavelet_decomp_df(mat_spikes)
+
+sorted_decomp_col, sorted_decomp_var=wave.sort_cols_var(decomp)
+
+ncoeff=10 #coeff qu'on garde
+
+df_final=wave.concatenation(decomp, sorted_decomp_col, ncoeff)
+
+#%% Kmoyennes sur la décomposition en ondelettes 
+kmax=10
+
+#méthode BIC
+clst.BIC(df_final, kmax)
+
+nclust=6
+
+Kmoy_final_wave,_=clst.Kmoyennes(df_final, nclust)
+
+#%% calcul de l'erreur avec les Kmoyennes sur les ondelettes sur la classification 
+
+clust_wave, Tclust_wave=err.regroupement_cluster(spike_detected, idx[0], peak_index, label[0], Kmoy_final_wave)
+
+affectations_waveJ, erreur_waveJ, err_moy_waveJ, ress_waveJ = err.erreur_cluster_Jaccard(Tclust_wave, clust_wave)
+
+affectations_wave, erreur_wave, err_moy_wave, ress_wave=err.erreur_cluster(Tclust_wave, clust_wave)
+
+print(ress_waveJ)
+for (i, j), e in zip(affectations_waveJ, erreur_waveJ):
+    print(f"Tclust[{i}] <-> clust[{j}] : erreur {e} %")
+print("Erreur moyenne avec critère de Jaccard :", err_moy_waveJ)
+
+print(ress_wave)
+for (i, j), e in zip(affectations_wave, erreur_wave):
+    print(f"Tclust[{i}] <-> clust[{j}] : erreur {e} %")
+print("Erreur moyenne de classification :", err_moy_wave)

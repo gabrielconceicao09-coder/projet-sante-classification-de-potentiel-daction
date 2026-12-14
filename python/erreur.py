@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 
 def erreur_detect(Tspike_first_sample, spike_peak):  #T pr toutes les grandeurs réelles 
@@ -58,31 +59,59 @@ def regroupement_cluster(spike_detected, Tspike_first_sample, spike_peak, Tlabel
 
 
 
-def proportion_commune(Tclust, clust):
-    sb = set(clust)
-    return 100 * sum(x in sb for x in Tclust) / len(Tclust)
+def proportion_commune(Tclust, clust):   #Pourcentage d'éléments de clust qui sont aussi dans Tclust
+    b = set(Tclust)             # test d'appartenance rapide
+    return 100 * sum(x in b for x in clust) / len(clust)
+
+
+def proportion_commune_Jaccard(Tclust, clust): #Indice de Jaccard entre a et b, en pourcentage Jaccard = |A ∩ B| / |A ∪ B|
+    sa, sb = set(Tclust), set(clust)
+    union = sa | sb
+    if not union:          # les deux clusters sont vides
+        return 0.0
+    return 100 * len(sa & sb) / len(union)
+
+
+def erreur_cluster_Jaccard (Tclust, clust): #on veut comparer chaque cluster entre l'expérience et le ground truth, mais ils n'ont pas forcément le même indice 
+    L=len(Tclust)
+    l=len(clust)
+    err=[-1 for _ in range(l)]
+    ressemblance=np.full((L,l),-1, dtype=float)
+    
+    for i in range(L): #on parcourt les Tcluster 
+        for j in range(l):
+                ressemblance[i,j]=round(proportion_commune_Jaccard(Tclust[i], clust[j]),2)
+
+    
+    # Algorithme hongrois : on maximise la ressemblance, donc on minimise son opposé
+    lignes, colonnes = linear_sum_assignment(-ressemblance)
+    
+    affectations = list(zip(lignes.tolist(), colonnes.tolist()))
+    err = [round(100 - ressemblance[i, j], 2) for i, j in affectations]
+    err_moyenne = sum(err) / len(err) if err else 0.0
+    
+    return affectations, err, err_moyenne, ressemblance
+
 
 
 def erreur_cluster (Tclust, clust): #on veut comparer chaque cluster entre l'expérience et le ground truth, mais ils n'ont pas forcément le même indice 
-    L=len(Tclust)
-    l=len(clust)
-    correspondance=[-1 for _ in range(L)]  #liste qui garde en mémoire les clusters déjà attribués 
-    err=[-1 for _ in range(l)]
-    
-    for i in range(l): #on parcourt les cluster expérimentaux
-        ressemblance=[-1 for _ in range(L)] # on garde la ressemblance entre le cluster expérimental i et tous les vrais clusters puis on détermine le max 
-        
-        for j in range(L):
-            if correspondance[j]==-1:  #si le cluster j n'est pas déjà attribué
-                ressemblance[j]=proportion_commune(Tclust[j], clust[i])
+       L=len(Tclust)
+       l=len(clust)
+       err=[-1 for _ in range(l)]
+       ressemblance=np.full((L,l),-1, dtype=float)
+       
+       for i in range(L): #on parcourt les Tcluster 
+           for j in range(l):
+                   ressemblance[i,j]=round(proportion_commune(Tclust[i], clust[j]),2)
 
        
-        err[i]=max(ressemblance)
-        correspondance[np.argmax(ressemblance)]=i
-    
-    for i in range(l) : #on effectue 100-proportion_commune pour avoir la bonne déf de l'erreur
-        if err[i]!=-1:
-            err[i]=100-err[i]
-    
-    return(err, correspondance)
-    
+       # Algorithme hongrois : on maximise la ressemblance, donc on minimise son opposé
+       lignes, colonnes = linear_sum_assignment(-ressemblance)
+       
+       affectations = list(zip(lignes.tolist(), colonnes.tolist()))
+       err = [round(100 - ressemblance[i, j], 2) for i, j in affectations]
+       err_moyenne = sum(err) / len(err) if err else 0.0
+       
+       return affectations, err, err_moyenne, ressemblance   
+
+ 
